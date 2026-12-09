@@ -8,6 +8,7 @@
     "server": "node server/index.mjs",
     "start": "node server/index.mjs --serve-static",
     "db:seed": "node -e \"import('./server/db.mjs').then(m => { const db = m.getDb(); m.seedDatabase(db); console.log('Database initialized and seeded.'); m.closeDb(); })\"",
+    "admin:setup": "node server/setupAdmins.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview"
   },

@@ -97,17 +97,39 @@ The complete SQL schema and Row Level Security (RLS) policies are located at:
 
 ---
 
-## 5. Live Role Switching & Interactive Evaluation
+## 5. Evaluation Personas & Administrator Accounts
 
-Loomatrix includes a top **Persona Switcher Bar** that lets evaluators switch between all 5 user roles with 1 click:
+LinkRMG includes 1-click demo personas on `/login` for non-administrative marketplace roles:
 
 | Role | Persona Name | Company | Dashboard / Features |
 | :--- | :--- | :--- | :--- |
-| **Buyer / Importer** | Sophie Miller | Nordic Apparel Sourcing S.A. | [`/dashboard/buyer`](file:///c:/Users/DFIT/Desktop/ROKY%20FILE/Project%20LinkRMG/New%20LinkRMG/src/pages/dashboard/BuyerDashboard.tsx) — Saved factories, Post RFQs, View received quotes, Send inquiries |
-| **Factory Owner** | Zahid Rahman | GreenThread Eco Apparel Ltd. | [`/dashboard/factory`](file:///c:/Users/DFIT/Desktop/ROKY%20FILE/Project%20LinkRMG/New%20LinkRMG/src/pages/dashboard/FactoryDashboard.tsx) — Manage capacities, machinery inventory, respond to RFQs |
-| **Supplier** | Alamgir Chowdhury | Bengal Fasteners & Accessories | [`/dashboard/supplier`](file:///c:/Users/DFIT/Desktop/ROKY%20FILE/Project%20LinkRMG/New%20LinkRMG/src/pages/dashboard/SupplierDashboard.tsx) — Publish catalog, manage raw materials, receive orders |
-| **RMG Professional** | Tanvir Ahmed | Senior Apparel Merchandiser | [`/jobs`](file:///c:/Users/DFIT/Desktop/ROKY%20FILE/Project%20LinkRMG/New%20LinkRMG/src/pages/JobsPage.tsx) — Search openings, upload CV, track applications |
-| **Administrator** | Kamal Hossain | Platform Administration | [`/dashboard/admin`](file:///c:/Users/DFIT/Desktop/ROKY%20FILE/Project%20LinkRMG/New%20LinkRMG/src/pages/dashboard/AdminDashboard.tsx) — Verification queue, approve/reject factories, audit logs |
+| **Buyer / Importer** | Sophie Miller | Nordic Apparel Sourcing S.A. | [`/dashboard/buyer`](src/pages/dashboard/BuyerDashboard.tsx) — Saved factories, Post RFQs, View received quotes, Send inquiries |
+| **Factory Owner** | Zahid Rahman | GreenThread Eco Apparel Ltd. | [`/dashboard/factory`](src/pages/dashboard/FactoryDashboard.tsx) — Manage capacities, machinery inventory, respond to RFQs |
+| **Supplier** | Alamgir Chowdhury | Bengal Fasteners & Accessories | [`/dashboard/supplier`](src/pages/dashboard/SupplierDashboard.tsx) — Publish catalog, manage raw materials, receive orders |
+| **RMG Professional** | Tanvir Ahmed | Senior Apparel Merchandiser | [`/jobs`](src/pages/JobsPage.tsx) — Search openings, upload CV, track applications |
+
+### Administrator Access (`/admin` & `/dashboard/admin`)
+Demo admin accounts and 1-click admin bypasses are disabled. Full backend & console administration is restricted to the configured primary administrators:
+- `rokyislam2001@gmail.com`
+- `mtiash6@gmail.com`
+
+**Local / SQLite Setup:**
+1. Set passwords in a gitignored `.env.local` file (or OS environment variables):
+   ```env
+   ADMIN_ROKY_PASSWORD=your-strong-password
+   ADMIN_MTIASH_PASSWORD=your-strong-password
+   ```
+   Or run the interactive CLI setup script:
+   ```bash
+   npm run admin:setup
+   ```
+2. Start the full-stack server (`npm run dev` or `npm run server`) and sign in at `/admin` or `/login`.
+
+**Supabase Setup:**
+1. Apply both migrations in [`supabase/migrations/`](supabase/migrations/):
+   - `20261024000001_initial_schema.sql`
+   - `20261209000001_admin_accounts.sql`
+2. Invite or register `rokyislam2001@gmail.com` and `mtiash6@gmail.com` in Supabase Authentication (the migration trigger automatically provisions/promotes both emails to `role = 'admin'`).
 
 ---
 

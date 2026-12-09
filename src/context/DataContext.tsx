@@ -301,7 +301,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     status: VerificationStatus,
     remarks?: string
   ) => {
-    const actor = { id: currentUser?.id || 'user-admin-1', fullName: currentUser?.fullName || 'Administrator' };
+    const actor = { id: currentUser?.id || '', fullName: currentUser?.fullName || 'Administrator' };
     const updated = factories.map((f) =>
       f.id === factoryId
         ? {
@@ -330,7 +330,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     status: VerificationStatus,
     remarks?: string
   ) => {
-    const actor = { id: currentUser?.id || 'user-admin-1', fullName: currentUser?.fullName || 'Administrator' };
+    const actor = { id: currentUser?.id || '', fullName: currentUser?.fullName || 'Administrator' };
     const updated = factories.map((f) =>
       f.id === factoryId
         ? {
@@ -376,7 +376,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
     saveAllFactories(updated);
 
-    const actor = { id: currentUser?.id || 'user-admin-1', fullName: currentUser?.fullName || 'Administrator' };
+    const actor = { id: currentUser?.id || '', fullName: currentUser?.fullName || 'Administrator' };
     ApiClient.updateFactoryVerification(factoryId, status, auditNote, actor)
       .then(({ auditLog, notification }) => {
         setAuditLogs((prev) => [auditLog, ...prev]);
@@ -448,7 +448,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
     saveAllSuppliers(updated);
 
-    const actor = { id: currentUser?.id || 'user-admin-1', fullName: currentUser?.fullName || 'Administrator' };
+    const actor = { id: currentUser?.id || '', fullName: currentUser?.fullName || 'Administrator' };
     ApiClient.updateSupplierVerification(supplierId, status, auditNote, actor)
       .then(({ auditLog, notification }) => {
         setAuditLogs((prev) => [auditLog, ...prev]);
@@ -490,7 +490,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const updated = buyerRequests.map((r) => (r.id === rfqId ? { ...r, status } : r));
     saveAllRFQs(updated);
 
-    const actor = { id: currentUser?.id || 'user-admin-1', fullName: currentUser?.fullName || 'Administrator' };
+    const actor = { id: currentUser?.id || '', fullName: currentUser?.fullName || 'Administrator' };
     ApiClient.updateRfqStatus(rfqId, status, actor)
       .then(({ auditLog }) => {
         if (auditLog) setAuditLogs((prev) => [auditLog, ...prev]);
@@ -675,7 +675,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const updated = jobs.map((j) => (j.id === jobId ? { ...j, status } : j));
     saveAllJobs(updated);
 
-    const actor = { id: currentUser?.id || 'user-admin-1', fullName: currentUser?.fullName || 'Administrator' };
+    const actor = { id: currentUser?.id || '', fullName: currentUser?.fullName || 'Administrator' };
     ApiClient.updateJobStatus(jobId, status, actor)
       .then(({ auditLog }) => {
         if (auditLog) setAuditLogs((prev) => [auditLog, ...prev]);

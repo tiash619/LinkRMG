@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import './env.mjs';
 import {
   getDb,
   getActorById,
@@ -217,7 +218,7 @@ export function createApiServer({ dbPath, serveStatic = false } = {}) {
           sendJson(res, 400, { error: 'email is required' });
           return;
         }
-        sendJson(res, 201, upsertProfile(db, body));
+        sendJson(res, 201, upsertProfile(db, body, requester));
         return;
       }
 
@@ -225,7 +226,12 @@ export function createApiServer({ dbPath, serveStatic = false } = {}) {
       if (profilePatchMatch && req.method === 'PATCH') {
         const profileId = decodeURIComponent(profilePatchMatch[1]);
         const body = await readBody(req);
-        const result = updateProfileAdmin(db, profileId, body, body.actor);
+        const verifiedActor = requester || getActorById(db, body.actor?.id);
+        if (!verifiedActor || verifiedActor.role !== 'admin') {
+          sendJson(res, 403, { error: 'Forbidden: admin privileges required to update user accounts.' });
+          return;
+        }
+        const result = updateProfileAdmin(db, profileId, body, verifiedActor);
         if (result.error) {
           sendJson(res, result.status, { error: result.error });
           return;
@@ -248,7 +254,8 @@ export function createApiServer({ dbPath, serveStatic = false } = {}) {
       if (pathname === '/api/factories' && req.method === 'POST') {
         const body = await readBody(req);
         const { actor, ...factory } = body;
-        const verifiedActor = requester || getActorById(db, actor?.id || factory.ownerId) || actor;
+        const dbActor = requester || getActorById(db, actor?.id || factory.ownerId);
+        const verifiedActor = dbActor || (actor ? { ...actor, role: actor.role === 'admin' ? 'buyer' : actor.role } : null);
         const result = createFactory(db, factory, verifiedActor);
         if (result?.error) {
           sendJson(res, result.status || 400, { error: result.error, duplicate: result.duplicate });
@@ -358,7 +365,12 @@ export function createApiServer({ dbPath, serveStatic = false } = {}) {
       if (supplierVerificationMatch && req.method === 'PATCH') {
         const supplierId = decodeURIComponent(supplierVerificationMatch[1]);
         const body = await readBody(req);
-        const result = updateSupplierVerification(db, supplierId, body.status, body.auditNote, body.actor);
+        const verifiedActor = requester || getActorById(db, body.actor?.id);
+        if (!verifiedActor || verifiedActor.role !== 'admin') {
+          sendJson(res, 403, { error: 'Forbidden: admin privileges required to verify suppliers.' });
+          return;
+        }
+        const result = updateSupplierVerification(db, supplierId, body.status, body.auditNote, verifiedActor);
         if (!result) {
           sendJson(res, 404, { error: 'Supplier not found' });
           return;
@@ -377,7 +389,12 @@ export function createApiServer({ dbPath, serveStatic = false } = {}) {
       if (rfqPatchMatch && req.method === 'PATCH') {
         const rfqId = decodeURIComponent(rfqPatchMatch[1]);
         const body = await readBody(req);
-        const result = updateRfqStatus(db, rfqId, body.status, body.actor);
+        const verifiedActor = requester || getActorById(db, body.actor?.id);
+        if (!verifiedActor || verifiedActor.role !== 'admin') {
+          sendJson(res, 403, { error: 'Forbidden: admin privileges required to update RFQ status.' });
+          return;
+        }
+        const result = updateRfqStatus(db, rfqId, body.status, verifiedActor);
         if (!result) {
           sendJson(res, 404, { error: 'RFQ not found' });
           return;
@@ -446,7 +463,12 @@ export function createApiServer({ dbPath, serveStatic = false } = {}) {
       if (jobPatchMatch && req.method === 'PATCH') {
         const jobId = decodeURIComponent(jobPatchMatch[1]);
         const body = await readBody(req);
-        const result = updateJobStatus(db, jobId, body.status, body.actor);
+        const verifiedActor = requester || getActorById(db, body.actor?.id);
+        if (!verifiedActor || verifiedActor.role !== 'admin') {
+          sendJson(res, 403, { error: 'Forbidden: admin privileges required to update job status.' });
+          return;
+        }
+        const result = updateJobStatus(db, jobId, body.status, verifiedActor);
         if (!result) {
           sendJson(res, 404, { error: 'Job not found' });
           return;
@@ -474,6 +496,10 @@ export function createApiServer({ dbPath, serveStatic = false } = {}) {
       }
 
       if (pathname === '/api/reset' && req.method === 'POST') {
+        if (!requester || requester.role !== 'admin') {
+          sendJson(res, 403, { error: 'Forbidden: admin privileges required to reset database.' });
+          return;
+        }
         const body = await readBody(req);
         sendJson(res, 200, resetDatabase(db, body.buyerId));
         return;

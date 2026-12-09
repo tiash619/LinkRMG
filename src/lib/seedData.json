@@ -1,15 +1,22 @@
 {
   "profiles": [
     {
-      "id": "user-admin-1",
-      "email": "admin@linkrmg.com",
-      "fullName": "Kamal Hossain",
+      "id": "user-admin-roky",
+      "email": "rokyislam2001@gmail.com",
+      "fullName": "Roky Islam",
       "role": "admin",
       "companyName": "LinkRMG Platform Administration",
-      "phone": "+880 1711-000001",
       "accountStatus": "active",
-      "avatarUrl": "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=250&q=80",
       "createdAt": "2026-01-01T08:00:00Z"
+    },
+    {
+      "id": "user-admin-tiash",
+      "email": "mtiash6@gmail.com",
+      "fullName": "M. Tiash",
+      "role": "admin",
+      "companyName": "LinkRMG Platform Administration",
+      "accountStatus": "active",
+      "createdAt": "2026-01-01T08:05:00Z"
     },
     {
       "id": "user-factory-1",
@@ -967,8 +974,8 @@
   "auditLogs": [
     {
       "id": "log-1",
-      "actorId": "user-admin-1",
-      "actorName": "Kamal Hossain (Admin)",
+      "actorId": "user-admin-roky",
+      "actorName": "Roky Islam (Admin)",
       "action": "Verified Factory Profile",
       "entityType": "factory",
       "entityId": "fac-1",
@@ -977,8 +984,8 @@
     },
     {
       "id": "log-2",
-      "actorId": "user-admin-1",
-      "actorName": "Kamal Hossain (Admin)",
+      "actorId": "user-admin-roky",
+      "actorName": "Roky Islam (Admin)",
       "action": "Verified Denim Factory Profile",
       "entityType": "factory",
       "entityId": "fac-2",

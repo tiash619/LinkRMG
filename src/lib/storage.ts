@@ -100,7 +100,18 @@ export const StorageRepository = {
     return updated;
   },
 
-  getProfiles: (): UserProfile[] => getFromStorage(STORAGE_KEYS.PROFILES, initialProfiles),
+  getProfiles: (): UserProfile[] => {
+    const stored = getFromStorage(STORAGE_KEYS.PROFILES, initialProfiles);
+    const cleaned = stored.filter(
+      (p) => p.id !== 'user-admin-1' && p.email.toLowerCase() !== 'admin@linkrmg.com'
+    );
+    for (const adminProfile of initialProfiles.filter((p) => p.role === 'admin')) {
+      if (!cleaned.some((p) => p.email.toLowerCase() === adminProfile.email.toLowerCase())) {
+        cleaned.unshift(adminProfile);
+      }
+    }
+    return cleaned;
+  },
   saveProfiles: (items: UserProfile[]) => saveToStorage(STORAGE_KEYS.PROFILES, items),
 
   getInsights: (): IndustryInsight[] => getFromStorage(STORAGE_KEYS.INSIGHTS, initialInsights),
@@ -108,8 +119,8 @@ export const StorageRepository = {
   getAuditLogs: (): AuditLog[] => getFromStorage(STORAGE_KEYS.AUDIT_LOGS, [
     {
       id: 'log-1',
-      actorId: 'user-admin-1',
-      actorName: 'Kamal Hossain (Admin)',
+      actorId: 'user-admin-roky',
+      actorName: 'Roky Islam (Admin)',
       action: 'Verified Factory Profile',
       entityType: 'factory',
       entityId: 'fac-1',
@@ -118,8 +129,8 @@ export const StorageRepository = {
     },
     {
       id: 'log-2',
-      actorId: 'user-admin-1',
-      actorName: 'Kamal Hossain (Admin)',
+      actorId: 'user-admin-roky',
+      actorName: 'Roky Islam (Admin)',
       action: 'Verified Denim Factory Profile',
       entityType: 'factory',
       entityId: 'fac-2',

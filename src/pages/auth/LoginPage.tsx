@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { UserRole } from '../../types';
-import { LogIn, Sparkles, Building2, Globe2, Layers, Briefcase, ShieldCheck } from 'lucide-react';
+import { LogIn, Sparkles, Building2, Globe2, Layers, Briefcase } from 'lucide-react';
 import { BrandLogo } from '../../components/common/BrandLogo';
 
 export const LoginPage: React.FC = () => {
@@ -40,14 +40,6 @@ export const LoginPage: React.FC = () => {
       path: '/dashboard/supplier'
     },
     {
-      role: 'admin',
-      name: 'Kamal Hossain',
-      email: 'admin@linkrmg.com',
-      company: 'LinkRMG Platform Admin',
-      icon: ShieldCheck,
-      path: '/admin'
-    },
-    {
       role: 'professional',
       name: 'Tanvir Ahmed',
       email: 'tanvir.merchandiser@gmail.com',
@@ -67,7 +59,17 @@ export const LoginPage: React.FC = () => {
       setError(result.error || 'Unable to sign in.');
       return;
     }
-    navigate('/');
+    if (result.user?.role === 'admin') {
+      navigate('/admin');
+    } else if (result.user?.role === 'factory') {
+      navigate('/dashboard/factory');
+    } else if (result.user?.role === 'supplier') {
+      navigate('/dashboard/supplier');
+    } else if (result.user?.role === 'buyer') {
+      navigate('/dashboard/buyer');
+    } else {
+      navigate('/');
+    }
   };
 
   const handleDemoSelect = (account: typeof demoAccounts[0]) => {

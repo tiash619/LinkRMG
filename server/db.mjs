@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import './env.mjs';
 import {
   ALLOWED_FACTORY_STATUSES,
   slugifyFactoryName,
@@ -15,6 +16,124 @@ import {
 } from './factoryHelpers.mjs';
 
 export { checkDuplicateFactory };
+
+export const PRIMARY_ADMIN_ACCOUNTS = [
+  {
+    id: 'user-admin-roky',
+    email: 'rokyislam2001@gmail.com',
+    fullName: 'Roky Islam',
+    companyName: 'LinkRMG Platform Administration',
+    passwordEnvKeys: ['ADMIN_ROKY_PASSWORD', 'LINKRMG_ADMIN_PASSWORD'],
+  },
+  {
+    id: 'user-admin-tiash',
+    email: 'mtiash6@gmail.com',
+    fullName: 'M. Tiash',
+    companyName: 'LinkRMG Platform Administration',
+    passwordEnvKeys: ['ADMIN_MTIASH_PASSWORD', 'LINKRMG_ADMIN_PASSWORD'],
+  },
+];
+
+function getConfiguredAdmins() {
+  const map = new Map();
+  for (const admin of PRIMARY_ADMIN_ACCOUNTS) {
+    map.set(admin.email.toLowerCase(), admin);
+  }
+  const extraRaw = process.env.ADMIN_EMAILS || '';
+  for (const raw of extraRaw.split(',')) {
+    const email = raw.trim().toLowerCase();
+    if (!email || map.has(email)) continue;
+    const slug = email.split('@')[0].replace(/[^a-z0-9]+/gi, '-').replace(/(^-|-$)/g, '') || 'admin';
+    map.set(email, {
+      id: `user-admin-${slug}`,
+      email,
+      fullName: email.split('@')[0],
+      companyName: 'LinkRMG Platform Administration',
+      passwordEnvKeys: ['LINKRMG_ADMIN_PASSWORD'],
+    });
+  }
+  return Array.from(map.values());
+}
+
+export function isConfiguredAdminEmail(email) {
+  const normalized = (email || '').trim().toLowerCase();
+  if (!normalized) return false;
+  return getConfiguredAdmins().some((a) => a.email.toLowerCase() === normalized);
+}
+
+export function ensureAdminAccounts(db) {
+  const now = new Date().toISOString();
+  const admins = getConfiguredAdmins();
+
+  runInTransaction(db, () => {
+    // Remove legacy demo admin account if present
+    db.prepare("DELETE FROM profiles WHERE id = 'user-admin-1' OR lower(email) = 'admin@linkrmg.com'").run();
+
+    // Clean up legacy demo admin references in audit & verification logs
+    db.prepare(
+      "UPDATE audit_logs SET actor_id = 'user-admin-roky', actor_name = 'Roky Islam (Admin)' WHERE actor_id = 'user-admin-1' OR actor_name LIKE 'Kamal Hossain%'"
+    ).run();
+    db.prepare(
+      "UPDATE factory_verification_logs SET actor_id = 'user-admin-roky', actor_name = 'Roky Islam (Admin)' WHERE actor_id = 'user-admin-1' OR actor_name LIKE 'Kamal Hossain%'"
+    ).run();
+
+    for (const admin of admins) {
+      let envPassword = '';
+      for (const envKey of admin.passwordEnvKeys) {
+        const candidate = (process.env[envKey] || '').trim();
+        if (candidate.length >= 6) {
+          envPassword = candidate;
+          break;
+        }
+      }
+
+      const existing = db.prepare('SELECT * FROM profiles WHERE lower(email) = lower(?)').get(admin.email);
+      if (existing) {
+        if (envPassword) {
+          db.prepare(
+            "UPDATE profiles SET role = 'admin', account_status = 'active', password_hash = ? WHERE id = ?"
+          ).run(hashPassword(envPassword), existing.id);
+        } else if (existing.role !== 'admin' || existing.account_status !== 'active') {
+          db.prepare(
+            "UPDATE profiles SET role = 'admin', account_status = 'active' WHERE id = ?"
+          ).run(existing.id);
+        }
+      } else {
+        db.prepare(`
+          INSERT INTO profiles (id, email, full_name, role, company_name, phone, password_hash, account_status, avatar_url, created_at)
+          VALUES (?, ?, ?, 'admin', ?, NULL, ?, 'active', NULL, ?)
+        `).run(
+          admin.id,
+          admin.email,
+          admin.fullName,
+          admin.companyName,
+          envPassword ? hashPassword(envPassword) : null,
+          now
+        );
+      }
+    }
+  });
+}
+
+export function setAdminPassword(db, email, password) {
+  const normalized = (email || '').trim().toLowerCase();
+  if (!isConfiguredAdminEmail(normalized)) {
+    return { error: `Email "${email}" is not in the configured admin list.`, status: 400 };
+  }
+  if (!password || password.length < 6) {
+    return { error: 'Admin password must be at least 6 characters long.', status: 400 };
+  }
+  ensureAdminAccounts(db);
+  const row = db.prepare('SELECT * FROM profiles WHERE lower(email) = lower(?)').get(normalized);
+  if (!row) {
+    return { error: 'Admin profile could not be provisioned.', status: 500 };
+  }
+  db.prepare("UPDATE profiles SET role = 'admin', account_status = 'active', password_hash = ? WHERE id = ?").run(
+    hashPassword(password),
+    row.id
+  );
+  return { status: 200, profile: mapProfile(db.prepare('SELECT * FROM profiles WHERE id = ?').get(row.id)) };
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -56,6 +175,8 @@ export function getDb(dbPath = process.env.LINKRMG_DB_PATH || defaultDbPath) {
   const existingCount = db.prepare('SELECT COUNT(*) AS count FROM factories').get().count;
   if (existingCount === 0) {
     seedDatabase(db);
+  } else {
+    ensureAdminAccounts(db);
   }
 
   dbInstance = db;
@@ -147,7 +268,18 @@ function insertFactoryChildren(db, factoryId, capabilities = [], machinery = [],
 export function seedDatabase(db) {
   const seed = JSON.parse(fs.readFileSync(seedPath, 'utf8'));
 
-  return runInTransaction(db, () => {
+  // Preserve existing admin password hashes across seed resets
+  const existingAdminHashes = new Map();
+  try {
+    const adminRows = db.prepare("SELECT email, password_hash FROM profiles WHERE role = 'admin' AND password_hash IS NOT NULL").all();
+    for (const r of adminRows) {
+      existingAdminHashes.set(r.email.toLowerCase(), r.password_hash);
+    }
+  } catch {
+    // profiles table may be empty on first run
+  }
+
+  runInTransaction(db, () => {
     const clearOrder = [
       'saved_factories',
       'job_applications',
@@ -470,6 +602,15 @@ export function seedDatabase(db) {
       );
     }
   });
+
+  // Restore any non-env admin password hashes preserved before reset, then enforce env/default admin provisioning
+  for (const [email, hash] of existingAdminHashes.entries()) {
+    db.prepare("UPDATE profiles SET password_hash = ? WHERE lower(email) = lower(?) AND password_hash IS NULL").run(
+      hash,
+      email
+    );
+  }
+  ensureAdminAccounts(db);
 }
 
 function mapProfile(row) {
@@ -778,6 +919,13 @@ export function authenticateProfile(db, { email, password }) {
   if (row.account_status === 'suspended') {
     return { error: 'Your account has been suspended by an administrator.', status: 403 };
   }
+  if (row.role === 'admin' && !row.password_hash) {
+    return {
+      error:
+        'Administrator password is not configured yet. Set ADMIN_ROKY_PASSWORD / ADMIN_MTIASH_PASSWORD in .env.local or run "npm run admin:setup".',
+      status: 403,
+    };
+  }
   if (row.password_hash) {
     if (!password || !verifyPassword(password, row.password_hash)) {
       return { error: 'Invalid email or password.', status: 401 };
@@ -787,6 +935,9 @@ export function authenticateProfile(db, { email, password }) {
 }
 
 export function updateProfileAdmin(db, profileId, updates = {}, actor = {}) {
+  if (!actor || actor.role !== 'admin') {
+    return { error: 'Forbidden: admin privileges required to update user accounts.', status: 403 };
+  }
   const existing = db.prepare('SELECT * FROM profiles WHERE id = ?').get(profileId);
   if (!existing) return { error: 'User profile not found.', status: 404 };
 
@@ -802,6 +953,12 @@ export function updateProfileAdmin(db, profileId, updates = {}, actor = {}) {
   if (!allowedStatuses.has(nextStatus)) {
     return { error: 'Invalid account status specified.', status: 400 };
   }
+  if (actor.id === profileId && nextStatus !== 'active') {
+    return { error: 'You cannot suspend or deactivate your own active admin account.', status: 400 };
+  }
+  if (actor.id === profileId && nextRole !== 'admin') {
+    return { error: 'You cannot remove admin privileges from your own active session.', status: 400 };
+  }
 
   const now = new Date().toISOString();
   const changes = [];
@@ -812,7 +969,7 @@ export function updateProfileAdmin(db, profileId, updates = {}, actor = {}) {
   if (changes.length > 0) {
     auditLog = {
       id: `log-${Date.now()}`,
-      actorId: actor.id || 'user-admin-1',
+      actorId: actor.id || 'system-admin',
       actorName: actor.fullName || 'Administrator',
       action: `User Account Updated (${existing.full_name})`,
       entityType: 'user',
@@ -836,17 +993,27 @@ export function updateProfileAdmin(db, profileId, updates = {}, actor = {}) {
   return { status: 200, profile: mapProfile(updated), auditLog };
 }
 
-export function upsertProfile(db, profile) {
+export function upsertProfile(db, profile, actor = null) {
   const existing = db.prepare('SELECT * FROM profiles WHERE lower(email) = lower(?)').get(profile.email);
   if (existing) {
     return mapProfile(existing);
   }
+  const allowedNonAdminRoles = new Set(['factory', 'buyer', 'supplier', 'professional']);
+  const canAssignAdmin = actor?.role === 'admin' || isConfiguredAdminEmail(profile.email);
+  const requestedRole = profile.role || 'buyer';
+  const safeRole =
+    requestedRole === 'admin' && canAssignAdmin
+      ? 'admin'
+      : allowedNonAdminRoles.has(requestedRole)
+        ? requestedRole
+        : 'buyer';
+
   const now = profile.createdAt || new Date().toISOString();
   const record = {
     id: profile.id || `user-${Date.now()}`,
     email: profile.email,
     fullName: profile.fullName || 'Registered User',
-    role: profile.role || 'buyer',
+    role: safeRole,
     companyName: profile.companyName ?? null,
     phone: profile.phone ?? null,
     accountStatus: profile.accountStatus || 'active',
@@ -1196,7 +1363,7 @@ export function updateFactoryVerification(db, factoryId, status, auditNote, acto
   const now = new Date().toISOString();
   const log = {
     id: `log-${Date.now()}`,
-    actorId: actor.id || 'user-admin-1',
+    actorId: actor.id || 'system-admin',
     actorName: actor.fullName || 'Administrator',
     action: `Factory Verification Status Changed to: ${status.toUpperCase()}`,
     entityType: 'factory',
@@ -1273,7 +1440,7 @@ export function verifyCertification(db, factoryId, certId, status, remarks, acto
   }
 
   const now = new Date().toISOString();
-  const actorId = actor.id || 'user-admin-1';
+  const actorId = actor.id || 'system-admin';
   const actorName = actor.fullName || 'Administrator';
   const vLog = {
     id: `vlog-${Date.now()}`,
@@ -1367,7 +1534,7 @@ export function verifyFactoryDocument(db, factoryId, docId, status, remarks, act
   }
 
   const now = new Date().toISOString();
-  const actorId = actor.id || 'user-admin-1';
+  const actorId = actor.id || 'system-admin';
   const actorName = actor.fullName || 'Administrator';
   const vLog = {
     id: `vlog-${Date.now()}`,
@@ -1525,7 +1692,7 @@ export function updateSupplierVerification(db, supplierId, status, auditNote, ac
   const now = new Date().toISOString();
   const log = {
     id: `log-${Date.now()}`,
-    actorId: actor.id || 'user-admin-1',
+    actorId: actor.id || 'system-admin',
     actorName: actor.fullName || 'Administrator',
     action: `Supplier Verification Status Changed to: ${status.toUpperCase()}`,
     entityType: 'supplier',
@@ -1575,7 +1742,7 @@ export function updateRfqStatus(db, rfqId, status, actor = {}) {
   const now = new Date().toISOString();
   const auditLog = {
     id: `log-${Date.now()}`,
-    actorId: actor.id || 'user-admin-1',
+    actorId: actor.id || 'system-admin',
     actorName: actor.fullName || 'Administrator',
     action: `RFQ Status Changed to: ${status.toUpperCase()}`,
     entityType: 'rfq',
@@ -1836,7 +2003,7 @@ export function updateJobStatus(db, jobId, status, actor = {}) {
   const now = new Date().toISOString();
   const auditLog = {
     id: `log-${Date.now()}`,
-    actorId: actor.id || 'user-admin-1',
+    actorId: actor.id || 'system-admin',
     actorName: actor.fullName || 'Administrator',
     action: `Job Listing Status Changed to: ${status.toUpperCase()}`,
     entityType: 'job',

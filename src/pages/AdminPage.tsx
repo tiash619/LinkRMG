@@ -19,7 +19,6 @@ import {
   Activity,
   Database,
   LogIn,
-  Sparkles,
   UserCheck,
   Ban,
 } from 'lucide-react';
@@ -72,7 +71,7 @@ const ACCOUNT_STATUS_STYLES: Record<AccountStatus, string> = {
 };
 
 export const AdminPage: React.FC = () => {
-  const { currentUser, profiles, role, login, switchRole, updateUserProfile } = useAuth();
+  const { currentUser, profiles, role, login, updateUserProfile } = useAuth();
   const {
     factories,
     suppliers,
@@ -287,10 +286,14 @@ export const AdminPage: React.FC = () => {
     e.preventDefault();
     setLoginError(null);
     setLoginLoading(true);
-    const result = await login(loginEmail, loginPassword, 'admin');
+    const result = await login(loginEmail, loginPassword);
     setLoginLoading(false);
     if (!result.ok) {
       setLoginError(result.error || 'Unable to sign in.');
+      return;
+    }
+    if (result.user && result.user.role !== 'admin') {
+      setLoginError('This account does not have administrator privileges.');
     }
   };
 
@@ -315,24 +318,9 @@ export const AdminPage: React.FC = () => {
 
           <p className="text-xs text-gray-600 leading-relaxed">
             {currentUser
-              ? `You are currently signed in as ${currentUser.fullName} (${role.toUpperCase()}). Switch to an administrator account or sign in with admin credentials to manage verifications, users, and marketplace governance.`
-              : 'Please sign in with an administrator account to access LinkRMG governance, user management, and verification tools.'}
+              ? `You are currently signed in as ${currentUser.fullName} (${role.toUpperCase()}). Sign in with an authorized administrator account to manage verifications, users, and marketplace governance.`
+              : 'Please sign in with an authorized LinkRMG administrator account to access governance, user management, and verification tools.'}
           </p>
-
-          <button
-            type="button"
-            onClick={() => switchRole('admin')}
-            className="w-full py-3 px-4 rounded-xl bg-lime-accent hover:bg-lime-300 text-rmg-950 font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-sm"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>Switch to Demo Admin (Kamal Hossain)</span>
-          </button>
-
-          <div className="relative flex items-center py-1">
-            <div className="flex-grow border-t border-gray-200" />
-            <span className="mx-3 text-[11px] font-semibold text-gray-400 uppercase">or sign in</span>
-            <div className="flex-grow border-t border-gray-200" />
-          </div>
 
           <form onSubmit={handleAdminLogin} className="space-y-3 text-xs">
             {loginError && (
@@ -349,7 +337,7 @@ export const AdminPage: React.FC = () => {
                 required
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="admin@linkrmg.com"
+                placeholder="Enter authorized admin email"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:ring-2 focus:ring-rmg-800"
               />
             </div>
@@ -437,7 +425,7 @@ export const AdminPage: React.FC = () => {
               className="px-4 py-2.5 bg-rmg-800 hover:bg-rmg-700 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 border border-rmg-700 transition-colors"
             >
               <RotateCcw className="w-4 h-4 text-lime-accent" />
-              <span>Reset Demo Seed Data</span>
+              <span>Reset Seed Dataset</span>
             </button>
           </div>
         </div>
